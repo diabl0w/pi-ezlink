@@ -1,7 +1,7 @@
 /* Bluetooth Classic SPP transport, RP2350 + CYW43439 (BTstack).
  *
  * BTstack reports the peer's RPN (baud, framing) and MSC (DTR/RTS) natively.
- * The Makefile compiles its own rfcomm.c with a one-line fix for odd<->even parity
+ * rfcomm.patch adds the MSC's break length, and a fix for odd<->even parity
  * changes from Linux. Hosts that can't send those (Android) use the in-band
  * commands in atcmd.h.
  *
@@ -92,8 +92,7 @@ static void packetHandler(uint8_t type, uint16_t, uint8_t *p, uint16_t size) {
       qPush(Q_CLOSE, nullptr, 0);
       break;
     case RFCOMM_EVENT_REMOTE_MODEM_STATUS: {
-      const uint8_t m = rfcomm_event_remote_modem_status_get_modem_status(p);
-      qPush(Q_MSC, &m, 1);
+      qPush(Q_MSC, p + 4, 2);                  // lines, break length (rfcomm.patch)
       break;
     }
     case RFCOMM_EVENT_PORT_CONFIGURATION:
@@ -209,9 +208,11 @@ static void handle(Kind kind, const uint8_t *d, uint16_t len) {
       break;
     case Q_MSC: {
       const uint8_t m = d[0] & (MSC_DTR | MSC_RTS);
-      if (m == s_msc) break;                   // resent for flow control: AT+DTR stands
-      s_msc = m;
-      if (s_open) { targetDrain(); mscApply(); }
+      if (m != s_msc) {                        // same as before: AT+DTR stands
+        s_msc = m;
+        if (s_open) { targetDrain(); mscApply(); }
+      }
+      if (s_open) targetBreak(d[1] * 200);     // 0 ends one
       break;
     }
     case Q_RPN:

@@ -24,7 +24,7 @@ All signals are 3.3 V. DTR and RTS are active low, like on a USB adapter.
 ## Build
 
 Uses the [arduino-pico](https://github.com/earlephilhower/arduino-pico) core,
-without the Arduino IDE. Needs git, python3 and GNU make:
+without the Arduino IDE. Needs git, python3, patch and GNU make:
 
 ```sh
 make setup     # once: core + compiler (about 2 GB), into ~/arduino-pico
@@ -54,6 +54,7 @@ See [docs/USAGE.md](docs/USAGE.md) for connecting over Bluetooth and WiFi.
 | `target.*`  | target UART + mirrored DTR/RTS; baud/framing/purge; single pin-write path |
 | `session.*` | ownership (first-wins), byte accounting, the target→client pump |
 | `spp.*`     | Bluetooth SPP transport (BTstack); RPN + MSC events |
+| `rfcomm.patch` | two changes to BTstack's RFCOMM: break, and parity changes from Linux |
 | `atcmd.*`   | in-band `AT+UART` / `AT+DTR` for hosts without RPN + MSC |
 | `rfc2217.*` | Telnet COM-Port-Control transport |
 | `web.*`     | WiFi (STA, AP fallback) + `/` config form + `/status` JSON |

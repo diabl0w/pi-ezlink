@@ -42,6 +42,7 @@ void targetInit() {
 }
 
 void targetSessionDefaults() {
+  targetBreak(0);
   targetSetBaud(cfg.defBaud);
   targetSetFraming(8, Parity::None, Stop::One);
   targetSetLines(false, false);
@@ -94,6 +95,36 @@ void targetSetLine(Line l, bool asserted) {
                  l == Line::RTS ? asserted : s_line[1]);
 }
 
+/* ---- break: TX held low, the UART's own settings untouched --------------- */
+static bool     s_break   = false;
+static uint32_t s_breakAt = 0, s_breakMs = 0;
+
+static bool breakDue() { return s_breakMs != BREAK_HOLD && millis() - s_breakAt >= s_breakMs; }
+
+static void breakEnd() {
+  /* On and off can arrive back to back after a radio stall. Under two characters
+   * the target might not see a break at all. */
+  while (millis() - s_breakAt < 24000 / s_baud + 2) delay(1);
+  gpio_set_outover(PIN_TARGET_TX, GPIO_OVERRIDE_NORMAL);
+  s_break = false;
+  delayMicroseconds(2000000 / s_baud + 1);   // idle before the next start bit
+  LOGT("uart", "break off after %lu ms", (unsigned long)(millis() - s_breakAt));
+}
+
+void targetBreak(uint32_t ms) {
+  if (ms == 0) { if (s_break) breakEnd(); return; }
+  if (!s_break) {
+    targetDrain();                     // earlier bytes go out first
+    gpio_set_outover(PIN_TARGET_TX, GPIO_OVERRIDE_LOW);
+    s_break = true;
+    LOGT("uart", "break on");
+  }
+  s_breakAt = millis();
+  s_breakMs = ms;
+}
+
+void targetLoop() { if (s_break && breakDue()) breakEnd(); }
+
 void targetDrain() { TargetSerial.flush(); }   // block until the TX FIFO drains
 
 void targetPurge(bool rx, bool tx) {
@@ -110,10 +141,16 @@ size_t targetRead(uint8_t *buf, size_t maxLen) {
 }
 
 void targetWrite(const uint8_t *buf, size_t len) {
-  if (len) TargetSerial.write(buf, len);
+  if (len == 0) return;
+  if (s_break) {                       // data can't pass a break: wait out a timed one
+    while (s_breakMs != BREAK_HOLD && !breakDue()) delay(1);
+    breakEnd();
+  }
+  TargetSerial.write(buf, len);
 }
 
 uint32_t targetBaud()        { return s_baud; }
+bool     targetInBreak()     { return s_break; }
 bool     targetLine(Line l)  { return s_line[(uint8_t)l]; }
 
 const char *targetFramingStr() {

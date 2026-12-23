@@ -1,0 +1,46 @@
+--- a/src/classic/rfcomm.c
++++ b/src/classic/rfcomm.c
+@@ -157,6 +157,7 @@
+ typedef struct rfcomm_channel_event_msc {
+     rfcomm_channel_event_t super;
+     uint8_t modem_status;
++    uint8_t break_length;   // in units of 200 ms, 0 = no break
+ } rfcomm_channel_event_msc_t;
+ 
+ 
+@@ -356,7 +357,8 @@
+         dest->flags = (dest->flags & 0xfb) | (src->flags & 0x04);
+     }
+     if (src->parameter_mask_0 & RPN_PARAM_MASK_0_PARITY){
+-        dest->flags = (dest->flags & 0xf7) | (src->flags & 0x08);
++        // Linux sets only this mask bit for odd<->even changes too: take both parity fields
++        dest->flags = (dest->flags & 0xc7) | (src->flags & 0x38);
+     }
+     if (src->parameter_mask_0 & RPN_PARAM_MASK_0_PARITY_TYPE){
+         dest->flags = (dest->flags & 0xcf) | (src->flags & 0x30);
+@@ -1632,6 +1634,10 @@
+                     message_dlci = packet[payload_offset+2] >> 2;
+                     event_msc.super.type = CH_EVT_RCVD_MSC_CMD;
+                     event_msc.modem_status = packet[payload_offset+3];
++                    event_msc.break_length = 0;
++                    if ((message_len >= 3u) && ((packet[payload_offset+4] & 0x02u) != 0u)){
++                        event_msc.break_length = packet[payload_offset+4] >> 4;
++                    }
+                     log_info("Received MSC CMD for #%u, ", message_dlci);
+                     rfcomm_channel_state_machine_with_dlci(multiplexer, message_dlci, (rfcomm_channel_event_t*) &event_msc);
+                     break;
+@@ -1959,11 +1965,12 @@
+     if (event->type == CH_EVT_RCVD_MSC_CMD){
+         // notify client about new settings
+         rfcomm_channel_event_msc_t *event_msc = (rfcomm_channel_event_msc_t*) event;
+-        uint8_t modem_status_event[5];
++        uint8_t modem_status_event[6];
+         modem_status_event[0] = RFCOMM_EVENT_REMOTE_MODEM_STATUS;
+-        modem_status_event[1] = sizeof(event) - 2;
++        modem_status_event[1] = sizeof(modem_status_event) - 2;
+         little_endian_store_16(modem_status_event, 2, channel->rfcomm_cid);
+         modem_status_event[4] = event_msc->modem_status;
++        modem_status_event[5] = event_msc->break_length;
+         (channel->packet_handler)(HCI_EVENT_PACKET, channel->rfcomm_cid, (uint8_t*)&modem_status_event, sizeof(modem_status_event));
+         // no return, MSC_CMD will be handled by state machine below
+     }

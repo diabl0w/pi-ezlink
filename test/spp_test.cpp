@@ -16,7 +16,7 @@ typedef std::vector<uint8_t> Bytes;
 
 /* ---- the target: everything done to it, in order ------------------------- */
 static std::string g_log;
-static bool g_dtr, g_rts;
+static bool g_dtr, g_rts, g_break;
 static Bytes g_fromTarget;
 static void note(const std::string &s) { g_log += s + " "; }
 void targetSessionDefaults() { note("defaults"); g_dtr = g_rts = false; }
@@ -28,6 +28,10 @@ void targetSetLines(bool d, bool r) {
   if (d == g_dtr && r == g_rts) return;
   g_dtr = d; g_rts = r;
   note(std::string("lines=") + (d ? "1" : "0") + (r ? "1" : "0"));
+}
+void targetBreak(uint32_t ms) {
+  if (ms || g_break) note("break=" + std::to_string(ms));
+  g_break = ms;
 }
 void targetDrain() {}
 size_t targetRead(uint8_t *b, size_t n) {
@@ -122,6 +126,9 @@ static void mux(uint8_t type, Bytes d) {
 static void msc(bool dtr, bool rts) {    // DV on, as Linux and Android send it
   mux(0xE3, { DLCI << 2 | 3, (uint8_t)(0x81 | (dtr ? 4 : 0) | (rts ? 8 : 0)) });
 }
+static void mscBreak(bool dtr, bool rts, uint8_t n) {
+  mux(0xE3, { DLCI << 2 | 3, (uint8_t)(0x81 | (dtr ? 4 : 0) | (rts ? 8 : 0)), (uint8_t)(n << 4 | 3) });
+}
 static void rpn(uint8_t baud, uint8_t flags, uint8_t mask) {
   mux(0x93, { DLCI << 2 | 3, baud, flags, 0, 0x11, 0x13, mask, 0 });
 }
@@ -189,6 +196,11 @@ int main() {
 
   send("one"); msc(true, true); send("two"); rpn(0x08, 0x03, 0x01); send("three"); loops();
   expect("data, lines and baud stay in order", "[one] lines=11 [two] baud=230400 [three]");
+  send("a"); mscBreak(true, true, 15); msc(true, true); send("b"); loops();
+  expect("break on and off, between the bytes around it", "[a] break=3000 break=0 [b]");
+  mscBreak(true, false, 1); mscBreak(true, false, 15); msc(true, true); loops();
+  expect("break along with line changes", "lines=10 break=200 break=3000 lines=11 break=0");
+  mscBreak(true, true, 2); loops(); g_log.clear();
   send("ends in A"); loops();
   expect("a trailing A is held", "[ends in ]");
   g_ms += 600; loops();
@@ -214,7 +226,7 @@ int main() {
   expectThat("20000 bytes from the target arrive intact", g_toPeer == want);
 
   send("tail"); disconnect(); loops();
-  expect("last bytes are sent before the session closes", "[tail] lines=00");
+  expect("last bytes are sent before the session closes", "[tail] break=0 lines=00");
   expectThat("session released", !sessionActive());
 
   connect(false, false);

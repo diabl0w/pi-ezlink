@@ -4,7 +4,7 @@
 #   make           build $(BUILD)/pi-ezlink.uf2
 #   make upload    copy it to the board while it is in BOOT mode
 #
-# Needs git, python3 and GNU make. The recipes follow the core's platform.txt and
+# Needs git, python3, patch and GNU make. The recipes follow the core's platform.txt and
 # the board's entry in boards.txt (ARM, 150 MHz, 16 MB flash, IPv4 + Bluetooth).
 CORE     ?= $(HOME)/arduino-pico
 CORE_TAG := 6.5.0
@@ -84,14 +84,11 @@ $(BUILD)/boot2.o:
 	  -I$(CORE)/pico-sdk/src/rp2350/hardware_regs/include \
 	  -I$(CORE)/pico-sdk/src/common/pico_binary_info/include -o $@
 
-# Linux announces odd<->even parity changes with only the "parity" mask bit set
-# BTstack would keep the old parity type,
-# so copy both parity fields whenever that bit is set. The patched object
-# replaces the one in liblwip-bt.a at link time.
-$(BUILD)/rfcomm.c: $(BTSTACK_RFCOMM) Makefile
+# BTstack's rfcomm.c with rfcomm.patch applied. The object replaces the one in
+# liblwip-bt.a at link time.
+$(BUILD)/rfcomm.c: $(BTSTACK_RFCOMM) rfcomm.patch
 	@mkdir -p $(@D)
-	sed 's/(dest->flags & 0xf7) | (src->flags & 0x08)/(dest->flags \& 0xc7) | (src->flags \& 0x38)/' $< >$@
-	@grep -q '0xc7) | (src->flags & 0x38)' $@ || { rm $@; echo "rfcomm.c changed: update the parity patch"; exit 1; }
+	patch -s -o $@ $< rfcomm.patch || { rm -f $@; exit 1; }
 $(BUILD)/rfcomm.c.o: $(BUILD)/rfcomm.c
 	@echo $(@F); $(CC) $(CFLAGS) -DNDEBUG -c $< -o $@
 
