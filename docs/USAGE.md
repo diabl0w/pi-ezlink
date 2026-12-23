@@ -160,8 +160,9 @@ s.close()
 
 # Troubleshooting
 
-The bridge keeps its Bluetooth link keys in flash, so *erasing the whole flash
-forgets your pairing* — while your host still presents the old key.
+The bridge keeps its Bluetooth link keys inside the firmware's own part of the
+flash, so *flashing it again forgets your pairing* (the settings stay), while your
+host still presents the old key.
 Authentication fails below RFCOMM, so the firmware never sees a connection.
 Fix on the host:
 

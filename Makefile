@@ -1,14 +1,41 @@
-# pi-ezlink: wireless serial bridge for the Waveshare RP2350B-Plus-W (RP2350B + Raspberry Pi RM2 radio).
+# pi-ezlink: wireless serial bridge for RP2350 boards with a CYW43439 wireless chip.
 #
 #   make setup     once: fetch the core and compiler (about 2 GB)
-#   make           build $(BUILD)/pi-ezlink.uf2
+#   make           build $(BUILD)/pi-ezlink-$(BOARD).uf2; BOARD=... picks the board
 #   make upload    copy it to the board while it is in BOOT mode
 #
 # Needs git, python3, patch and GNU make. The recipes follow the core's platform.txt and
-# the board's entry in boards.txt (ARM, 150 MHz, 16 MB flash, IPv4 + Bluetooth).
+# the board's entry in boards.txt (ARM, 150 MHz, IPv4 + Bluetooth, no filesystem).
 CORE     ?= $(HOME)/arduino-pico
 CORE_TAG := 6.5.0
-BUILD    ?= /tmp/pi-ezlink
+BOARD    ?= rp2350b-plus-w
+BUILD    ?= /tmp/pi-ezlink/$(BOARD)
+
+# ---- boards ------------------------------------------------------------------
+# From the core's boards.txt: build.variant, build.board, build.usbpid, the flash
+# size in MB, and PICO_CYW43_PINOUT if build.extra_flags has it (the default is the
+# Pico 2 W's wiring). To move the target's pins, add e.g. -DPIN_TARGET_TX=8; see
+# config.h.
+ifeq ($(BOARD),rp2350b-plus-w)        # Waveshare RP2350B-Plus-W
+VARIANT     := waveshare_rp2350b_plus_w
+BOARD_ID    := WAVESHARE_RP2350B_PLUS_W
+USB_PID     := 0xf00a
+FLASH_MB    := 16
+BOARD_FLAGS := -DPICO_CYW43_PINOUT=36,37,37,37,39,38
+else ifeq ($(BOARD),pico2w)           # Raspberry Pi Pico 2 W
+VARIANT     := rpipico2w
+BOARD_ID    := RASPBERRY_PI_PICO_2W
+USB_PID     := 0xf00f
+FLASH_MB    := 4
+BOARD_FLAGS :=
+else
+$(error Unknown BOARD '$(BOARD)': use rp2350b-plus-w or pico2w)
+endif
+
+# The last two flash sectors hold the settings and a block that picotool adds.
+FLASH_SIZE   := $(shell expr $(FLASH_MB) \* 1048576)
+FLASH_LENGTH := $(shell expr $(FLASH_SIZE) - 8192)
+EEPROM_START := $(shell expr 268435456 + $(FLASH_LENGTH))
 
 TOOL := $(CORE)/system/arm-none-eabi/bin/arm-none-eabi-
 CC   := $(TOOL)gcc
@@ -28,26 +55,25 @@ CORE_OBJ := $(patsubst $(CORE)/%,$(BUILD)/core/%.o,$(CORE_SRC))
 
 ARCH := -mcpu=cortex-m33 -mthumb -march=armv8-m.main+fp+dsp -mfloat-abi=softfp -mcmse
 DEFS := -DF_CPU=150000000L -DARDUINO=10819 -DARDUINO_ARCH_RP2040 \
-  -DARDUINO_WAVESHARE_RP2350B_PLUS_W -DBOARD_NAME='"WAVESHARE_RP2350B_PLUS_W"' \
-  -DARDUINO_VARIANT='"waveshare_rp2350b_plus_w"' \
-  -DPICO_CYW43_SUPPORTED=1 -DCYW43_PIN_WL_DYNAMIC=1 -DPICO_CYW43_PINOUT=36,37,37,37,39,38 \
+  -DARDUINO_$(BOARD_ID) -DBOARD_NAME='"$(BOARD_ID)"' -DARDUINO_VARIANT='"$(VARIANT)"' \
+  -DPICO_CYW43_SUPPORTED=1 -DCYW43_PIN_WL_DYNAMIC=1 $(BOARD_FLAGS) \
   -DWIFICC=CYW43_COUNTRY_WORLDWIDE \
-  -DPICO_FLASH_SIZE_BYTES=16777216 -DFS_START=285204480 -DFS_END=285204480 \
+  -DPICO_FLASH_SIZE_BYTES=$(FLASH_SIZE) -DFS_START=$(EEPROM_START) -DFS_END=$(EEPROM_START) \
   -DLWIP_IPV6=0 -DLWIP_IPV4=1 -DENABLE_CLASSIC=1 -DENABLE_BLE=1 -DCYW43_ENABLE_BLUETOOTH=1 \
   -DLWIP_IGMP=1 -DLWIP_CHECKSUM_CTRL_PER_NETIF=1 \
   -DFILE_COPY_CONSTRUCTOR_SELECT=FILE_COPY_CONSTRUCTOR_PUBLIC -DUSE_UTF8_LONG_NAMES=1 \
   -DDISABLE_FS_H_WARNING=1 \
-  -DUSBD_PID=0xf00a -DUSBD_VID=0x2e8a -DUSBD_MAX_POWER_MA=500 \
-  -DUSB_MANUFACTURER='"Waveshare"' -DUSB_PRODUCT='"pi-ezlink"' \
+  -DUSBD_PID=$(USB_PID) -DUSBD_VID=0x2e8a -DUSBD_MAX_POWER_MA=500 \
+  -DUSB_MANUFACTURER='"pi-ezlink"' -DUSB_PRODUCT='"pi-ezlink"' \
   @$(CORE)/lib/platform_def.txt @$(LIB)/platform_def.txt
 INC  := -iprefix$(CORE)/ @$(LIB)/platform_inc.txt @$(CORE)/lib/core_inc.txt -I$(CORE)/include \
-  -I$(CORE)/cores/rp2040 -I$(CORE)/variants/waveshare_rp2350b_plus_w -I$(BUILD) \
+  -I$(CORE)/cores/rp2040 -I$(CORE)/variants/$(VARIANT) -I$(BUILD) \
   $(LIB_DIRS:%=-I%)
 FLAGS    := $(ARCH) $(DEFS) $(INC) -ffunction-sections -fdata-sections -fno-exceptions \
   -Werror=return-type -Wno-psabi -MMD -g -pipe -Os
 CFLAGS   := $(FLAGS) -std=gnu23
 CXXFLAGS := $(FLAGS) -std=gnu++23 -fno-rtti -Wno-volatile
-OUT      := $(BUILD)/pi-ezlink
+OUT      := $(BUILD)/pi-ezlink-$(BOARD)
 
 all: $(OUT).uf2
 
@@ -74,8 +100,8 @@ $(OUT).elf: $(OBJ) $(BUILD)/core.a $(BUILD)/boot2.o $(BUILD)/memmap.ld
 
 $(BUILD)/memmap.ld: Makefile
 	$(PY) $(CORE)/tools/simplesub.py --input $(LIB)/memmap_default.ld --out $@ \
-	  --sub __FLASH_LENGTH__ 16769024 --sub __EEPROM_START__ 285204480 \
-	  --sub __FS_START__ 285204480 --sub __FS_END__ 285204480 \
+	  --sub __FLASH_LENGTH__ $(FLASH_LENGTH) --sub __EEPROM_START__ $(EEPROM_START) \
+	  --sub __FS_START__ $(EEPROM_START) --sub __FS_END__ $(EEPROM_START) \
 	  --sub __RAM_LENGTH__ 512k --sub __PSRAM_LENGTH__ 0x000000
 
 $(BUILD)/boot2.o:

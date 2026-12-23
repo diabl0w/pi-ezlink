@@ -1,4 +1,4 @@
-/* Bluetooth Classic SPP transport, RP2350 + CYW43439 (BTstack).
+/* Bluetooth Classic SPP transport, CYW43439 (BTstack).
  *
  * BTstack reports the peer's RPN (baud, framing) and MSC (DTR/RTS) natively.
  * rfcomm.patch adds the MSC's break length, and a fix for odd<->even parity

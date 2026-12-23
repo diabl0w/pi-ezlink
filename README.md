@@ -1,13 +1,23 @@
 # pi-ezlink
 
-Wireless TTL serial bridge for the Waveshare RP2350B-Plus-W (RP2350B + Raspberry
-Pi RM2 radio), supporting:
+A Bluetooth Classic and WiFi serial bridge for RP2350 boards with a CYW43439
+wireless chip.
 
-- Bluetooth Classic SPP
-- TCP RFC2217
+- Bluetooth: SPP
+- WiFi: RFC 2217 over TCP
 
 Inspired by Adafruit Bluefruit EZ-Link. The ESP32 version is
 [esp-ezlink](https://github.com/diabl0w/esp-ezlink).
+
+## Boards
+
+| board | `BOARD=` |
+|---|---|
+| Waveshare RP2350B-Plus-W | `rp2350b-plus-w` (default) |
+| Raspberry Pi Pico 2 W | `pico2w` |
+
+Both build, but neither has been tested on hardware yet. To add a board, give it a
+block at the top of the [Makefile](Makefile).
 
 ## Wiring
 
@@ -19,7 +29,8 @@ Inspired by Adafruit Bluefruit EZ-Link. The ESP32 version is
 | DTR | 6 | 9 |
 | RTS | 7 | 10 |
 
-All signals are 3.3 V. DTR and RTS are active low, like on a USB adapter.
+The header pins are the same on both boards. All signals are 3.3 V. DTR and RTS
+are active low, like on a USB adapter.
 
 ## Build
 
@@ -27,15 +38,17 @@ Uses the [arduino-pico](https://github.com/earlephilhower/arduino-pico) core,
 without the Arduino IDE. Needs git, python3, patch and GNU make:
 
 ```sh
-make setup     # once: core + compiler (about 2 GB), into ~/arduino-pico
-make           # -> /tmp/pi-ezlink/pi-ezlink.uf2
-make test      # Bluetooth and command tests, on the PC (needs gcc and g++)
+make setup          # once: core + compiler (about 2 GB), into ~/arduino-pico
+make                # -> /tmp/pi-ezlink/rp2350b-plus-w/pi-ezlink-rp2350b-plus-w.uf2
+make BOARD=pico2w   # -> /tmp/pi-ezlink/pico2w/pi-ezlink-pico2w.uf2
+make test           # Bluetooth and command tests, on the PC (needs gcc and g++)
 ```
 
 ## Flash
 
-Hold BOOT while plugging in USB, then copy the `.uf2` to the drive that appears
-or run `make upload`. The log is on the USB serial port.
+Hold BOOT (BOOTSEL on the Pico 2 W) while plugging in USB, then copy the `.uf2` to
+the drive that appears or run `make upload` with the same `BOARD=`. The log is on
+the USB serial port.
 
 ## First start
 

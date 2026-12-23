@@ -1,4 +1,4 @@
-/* The target UART and control lines on the RP2350 (hardware UART1). */
+/* The target UART and control lines (hardware UART1). */
 #include "target.h"
 #include "config.h"
 #include <hardware/gpio.h>

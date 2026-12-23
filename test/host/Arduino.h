@@ -1,4 +1,4 @@
-// Just enough Arduino for the RP2350 Bluetooth code to run on a PC.
+// Just enough Arduino for the Bluetooth code to run on a PC.
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
