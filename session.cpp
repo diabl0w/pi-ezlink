@@ -29,7 +29,7 @@ void sessionRelease(const Transport *t) {
   targetBreak(0);
   targetSetLines(false, false);        // nobody is driving the lines now -- park
                                        // them deasserted (a no-edge state for the cap)
-  LOGT("ses", "%s released after %lus: %u B -> target, %u B -> client", t->name,
+  LOGT("ses", "%s done after %lu s: %u bytes to target, %u back", t->name,
        (unsigned long)((millis() - s_startMs) / 1000), s_toTarget, s_toClient);
 }
 

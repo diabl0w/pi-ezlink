@@ -35,9 +35,10 @@ void targetInit() {
   TargetSerial.begin(cfg.defBaud, SERIAL_8N1);
   gpio_pull_up(PIN_TARGET_RX);   // idle high with no target attached, not noise
   s_baud = cfg.defBaud;
-  LOGT("uart", "up: %u 8N1 rx=%d tx=%d | DTR->pin%d RTS->pin%d (%s)",
+  LOGT("uart", "target port" LOG_ROW("serial") "%u 8N1" LOG_ROW("pins  ") "RX %d, TX %d, DTR %d, RTS %d"
+       LOG_ROW("lines ") "%s",
        s_baud, PIN_TARGET_RX, PIN_TARGET_TX, PIN_DTR_MIRROR, PIN_RTS_MIRROR,
-       (DTR_ACTIVE_LOW && RTS_ACTIVE_LOW) ? "active-low, adapter-faithful"
+       (DTR_ACTIVE_LOW && RTS_ACTIVE_LOW) ? "active low, like a USB adapter"
                                           : "custom polarity");
 }
 
@@ -54,13 +55,13 @@ void targetSetBaud(uint32_t baud) {
   targetDrain();
   const uint32_t actual = uart_set_baudrate(TARGET_UART, baud);
   s_baud = baud;
-  LOGT("uart", "baud -> %u (actual %u)", baud, actual);
+  LOGT("uart", "baud %u (actual %u)", baud, actual);
 }
 
 void targetSetFraming(uint8_t dataBits, Parity p, Stop s) {
   if (dataBits < 5 || dataBits > 8) return;
   if (p == Parity::Mark || p == Parity::Space) {
-    LOGT("uart", "mark/space parity unsupported -> keeping %s", targetFramingStr());
+    LOGT("uart", "mark/space parity unsupported, keeping %s", targetFramingStr());
     return;
   }
   if (s == Stop::OneP5) s = Stop::Two;   // no 1.5 here; 2 is always acceptable to a receiver
@@ -70,14 +71,14 @@ void targetSetFraming(uint8_t dataBits, Parity p, Stop s) {
                   p == Parity::Odd  ? UART_PARITY_ODD :
                   p == Parity::Even ? UART_PARITY_EVEN : UART_PARITY_NONE);
   s_bits = dataBits; s_parity = p; s_stop = s;
-  LOGT("uart", "framing -> %s", targetFramingStr());
+  LOGT("uart", "framing %s", targetFramingStr());
 }
 
 static void logLine(Line l) {
   const bool asserted = s_line[(uint8_t)l];
   const bool activeLow = (l == Line::DTR) ? DTR_ACTIVE_LOW : RTS_ACTIVE_LOW;
-  LOGT("uart", "%s %s (pin -> %s)", l == Line::DTR ? "DTR" : "RTS",
-       asserted ? "asserted" : "clear", (asserted != activeLow) ? "HIGH" : "LOW");
+  LOGT("uart", "%s %s (pin %s)", l == Line::DTR ? "DTR" : "RTS",
+       asserted ? "on" : "off", (asserted != activeLow) ? "HIGH" : "LOW");
 }
 
 void targetSetLines(bool dtr, bool rts) {

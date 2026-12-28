@@ -148,7 +148,7 @@ static void rpnApply() {
   if (s_rpn.parameter_mask_0 & 0x01) {
     const uint32_t b = rpnBaud(s_rpn.baud_rate);
     if (b) targetSetBaud(b);
-    else   LOGT("bt", "RPN baud code 0x%02X not in the spec table -> ignored", s_rpn.baud_rate);
+    else   LOGT("bt", "ignored: unknown RPN baud code 0x%02X", s_rpn.baud_rate);
   }
   if (s_rpn.parameter_mask_0 & 0x1E) {         // data bits, stop, parity, parity type
     static const Parity parity[] = { Parity::Odd, Parity::Even, Parity::Mark, Parity::Space };
@@ -171,7 +171,7 @@ static const AtSink AT = {
     targetSetBaud(baud);
     targetSetFraming(8, parity == 1 ? Parity::Odd : parity == 2 ? Parity::Even : Parity::None,
                      stop ? Stop::Two : Stop::One);
-    LOGT("bt", "AT+UART applied: baud=%u stop=%u parity=%u", baud, stop, parity);
+    LOGT("bt", "AT+UART: baud=%u stop=%u parity=%u", baud, stop, parity);
   },
   [](bool dtr, bool rts) {
     targetDrain();                             // ... and with the old line states

@@ -31,7 +31,8 @@ inline void     sysRestart()  { rp2040.reboot(); }
 #define AP_FALLBACK_PASS   "ezlink1234"
 
 #define LOGT(tag, fmt, ...) \
-  Serial.printf("[%9.3f %-4s] " fmt "\r\n", millis() / 1000.0, tag, ##__VA_ARGS__)
+  Serial.printf("[%9.3f] %-5s " fmt "\r\n", millis() / 1000.0, tag, ##__VA_ARGS__)
+#define LOG_ROW(label) "\r\n    " label "  "      // in fmt: a value on its own line; pad labels to 6
 
 /* ---- persisted settings (flash) ------------------------------------------- */
 struct Config {

@@ -61,7 +61,7 @@ network, Bluetooth name, TCP port and default baud rate. Bluetooth and USB work
 without any of this.
 
 Once it's on your network, the page is at <http://pi-ezlink.local/>. If your device
-can't open that name, the log repeats the address in its status line: when you open
+can't open that name, the log repeats the address in its status: when you open
 the log, and then at least once a minute.
 
 See [docs/USAGE.md](docs/USAGE.md) for connecting over Bluetooth, WiFi and USB.

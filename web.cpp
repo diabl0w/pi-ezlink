@@ -26,11 +26,11 @@ static void startWiFi() {
     if (WiFi.status() == WL_CONNECTED) {
       s_apMode = false;
       s_ip = WiFi.localIP();
-      LOGT("wifi", "STA '%s' ip=%s rssi=%d", cfg.ssid.c_str(),
+      LOGT("wifi", "joined '%s'" LOG_ROW("ip    ") "%s" LOG_ROW("signal") "%d dBm", cfg.ssid.c_str(),
            s_ip.toString().c_str(), WiFi.RSSI());
       return;
     }
-    LOGT("wifi", "join '%s' failed -> setup AP", cfg.ssid.c_str());
+    LOGT("wifi", "can't join '%s', starting the setup network", cfg.ssid.c_str());
   }
   WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
@@ -38,13 +38,13 @@ static void startWiFi() {
   WiFi.softAP(AP_FALLBACK_SSID, AP_FALLBACK_PASS);
   s_apMode = true;
   s_ip = WiFi.softAPIP();
-  LOGT("wifi", "AP '%s' ip=%s", AP_FALLBACK_SSID, s_ip.toString().c_str());
+  LOGT("wifi", "setup network '%s'" LOG_ROW("ip    ") "%s", AP_FALLBACK_SSID, s_ip.toString().c_str());
 }
 
 String webAddress() {
-  if (s_apMode) return "http://" + s_ip.toString() + " on WiFi '" AP_FALLBACK_SSID "'";
+  if (s_apMode) return "http://" + s_ip.toString() + LOG_ROW("      ") "on WiFi '" AP_FALLBACK_SSID "'";
   if (WiFi.status() != WL_CONNECTED) return "none, WiFi is down";
-  return "http://" + WiFi.localIP().toString() + " or http://" DEVICE_NAME ".local";
+  return "http://" + WiFi.localIP().toString() + LOG_ROW("      ") "http://" DEVICE_NAME ".local";
 }
 
 static String esc(const String &v) {
@@ -148,7 +148,7 @@ void webBegin() {
   server.begin();
   MDNS.begin(DEVICE_NAME);             // http://pi-ezlink.local
   MDNS.addService("http", "tcp", 80);
-  LOGT("web", "ui at http://%s/ (JSON at /status)", s_ip.toString().c_str());
+  LOGT("web", "page at http://%s/ (JSON: /status)", s_ip.toString().c_str());
 }
 
 /* The CYW43 driver doesn't rejoin a lost network by itself. Joining blocks the
@@ -158,11 +158,11 @@ static void wifiKeepAlive() {
   if (s_apMode || WiFi.status() == WL_CONNECTED) { lostAt = 0; return; }
   if (lostAt == 0) { lostAt = millis() | 1; return; }
   if (millis() - lostAt < 10000 || sppActive() || usbActive()) return;
-  LOGT("wifi", "link lost -> rejoining '%s'", cfg.ssid.c_str());
+  LOGT("wifi", "connection lost, rejoining '%s'", cfg.ssid.c_str());
   WiFi.begin(cfg.ssid.c_str(), cfg.pass.length() ? cfg.pass.c_str() : nullptr);
   if (WiFi.status() == WL_CONNECTED) {
     s_ip = WiFi.localIP();
-    LOGT("wifi", "back, ip=%s", s_ip.toString().c_str());
+    LOGT("wifi", "connected again, ip %s", s_ip.toString().c_str());
   }
   lostAt = 0;
 }

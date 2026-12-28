@@ -49,7 +49,8 @@ void configSave() {
 void configLoad() {
   configRead();
   configSanitize();
-  LOGT("cfg", "ssid='%s' pass=%s bt='%s' tcp=%u defBaud=%u",
-       cfg.ssid.c_str(), cfg.pass.length() ? "<set>" : "<empty>",
+  LOGT("cfg", "settings" LOG_ROW("wifi  ") "'%s', password %s" LOG_ROW("bt    ") "'%s'"
+       LOG_ROW("tcp   ") "port %u" LOG_ROW("baud  ") "%u",
+       cfg.ssid.c_str(), cfg.pass.length() ? "set" : "empty",
        cfg.btName.c_str(), cfg.tcpPort, cfg.defBaud);
 }

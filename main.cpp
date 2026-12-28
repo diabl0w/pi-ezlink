@@ -11,37 +11,39 @@ void setup() {
   Serial.begin(115200);
   delay(150);
   Serial.println();
-  LOGT("sys", "==== ezlink starting ====");
+  LOGT("sys", "---- " DEVICE_NAME " starting ----");
   configLoad();
   targetInit();
   sppBegin();    // BT first: its controller needs one large contiguous heap block,
   webBegin();   // and WiFi-first can fragment the heap enough to fail BT init
   rfcBegin();
-  LOGT("sys", "startup complete: USB, BT SPP + RFC2217 ready"); 
+  LOGT("sys", "ready: USB, Bluetooth and WiFi");
 }
 
+/* The full status when someone opens the log and once a minute, and the byte counts
+ * while they change. Whatever changes the rest of it logs that itself. */
 static void heartbeat() {
-  static char     last[96];
-  static uint32_t lastPrint = 0;
-  char now[96];
-  snprintf(now, sizeof now, "%s|%u|%s|%d%d|%u|%u",
-           sessionOwnerName(), targetBaud(), targetFramingStr(),
-           targetLine(Line::DTR), targetLine(Line::RTS),
-           sessionBytesToTarget(), sessionBytesToClient());
-  const uint32_t ms = millis();
-  static bool wasOpen = false;
-  const bool open = (bool)Serial, opened = open && !wasOpen;    // someone started reading
+  static uint32_t lastFull = 0, lastCount = 0, lastSum = 0;
+  static bool     wasOpen = false;
+  const uint32_t ms = millis(), out = sessionBytesToTarget(), in = sessionBytesToClient();
+  const bool open = (bool)Serial, opened = open && !wasOpen;
   wasOpen = open;
-  const bool changed = strcmp(now, last) != 0;
-  if (opened || (changed && ms - lastPrint >= 1000) || ms - lastPrint >= 60000) {
-    memcpy(last, now, sizeof last);
-    lastPrint = ms;
-    LOGT("sys", "owner=%s baud=%u %s dtr=%s rts=%s %uB->target %uB->client heap=%u web=%s",
+  if (opened || ms - lastFull >= 60000) {
+    Serial.print("\r\n");
+    LOGT("sys", "status" LOG_ROW("owner ") "%s" LOG_ROW("serial") "%u %s"
+         LOG_ROW("lines ") "DTR %s, RTS %s" LOG_ROW("bytes ") "%u to target, %u back"
+         LOG_ROW("heap  ") "%u free" LOG_ROW("web   ") "%s\r\n",
          sessionOwnerName(), targetBaud(), targetFramingStr(),
          targetLine(Line::DTR) ? "on" : "off", targetLine(Line::RTS) ? "on" : "off",
-         sessionBytesToTarget(), sessionBytesToClient(), (unsigned)sysFreeHeap(),
-         webAddress().c_str());
+         out, in, (unsigned)sysFreeHeap(), webAddress().c_str());
+    lastFull = ms;
+  } else if (out + in == lastSum || ms - lastCount < 1000) {
+    return;
+  } else if (out + in) {                          // 0: a new session
+    LOGT("sys", "bytes: %u to target, %u back", out, in);
   }
+  lastSum = out + in;
+  lastCount = ms;
 }
 
 void loop() {
