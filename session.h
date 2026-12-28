@@ -4,7 +4,7 @@
 /* Ownership of the single target UART
  *
  * Each transport registers a tiny descriptor; the first to claim owns the byte
- * pipe until it releases. The target->client pump lives here so exactly one
+ * pipe until it releases, or until it's idle and another one claims. The target->client pump lives here so exactly one
  * place drains the UART and no transport ever polls hardware it doesn't own.
  * Claiming resets the target to session defaults; releasing parks the control
  * lines and logs a traffic summary. */
@@ -13,12 +13,13 @@ struct Transport {
   const char *name;
   void (*sendToClient)(const uint8_t *data, size_t len);  // may frame/escape
   size_t (*room)();      // bytes sendToClient() takes right now; null = it blocks instead
+  bool (*idle)();        // true = another transport may take the target from it; null = never
 };
 
 bool        sessionClaim(const Transport *t);    // true = t owns (fresh or already)
 void        sessionRelease(const Transport *t);  // no-op unless t owns
 bool        sessionOwnedBy(const Transport *t);
-bool        sessionActive();
+bool        sessionFreeFor(const Transport *t);  // sessionClaim() would succeed
 const char *sessionOwnerName();                  // "-" when idle
 void        sessionCountToTarget(size_t n);      // client->target byte accounting
 uint32_t    sessionBytesToTarget();

@@ -6,8 +6,15 @@
 static const Transport *volatile s_owner = nullptr;
 static uint32_t s_toTarget = 0, s_toClient = 0, s_startMs = 0;
 
+bool sessionFreeFor(const Transport *t) {
+  const Transport *o = s_owner;
+  return o == nullptr || o == t || (o->idle && o->idle());
+}
+
 bool sessionClaim(const Transport *t) {
-  if (s_owner) return s_owner == t;
+  if (!sessionFreeFor(t)) return false;
+  if (s_owner == t) return true;
+  if (s_owner) sessionRelease(s_owner);          // it's idle
   s_owner = t;
   s_toTarget = s_toClient = 0;
   s_startMs = millis();
@@ -27,7 +34,6 @@ void sessionRelease(const Transport *t) {
 }
 
 bool        sessionOwnedBy(const Transport *t) { return s_owner == t; }
-bool        sessionActive()                    { return s_owner != nullptr; }
 const char *sessionOwnerName()                 { const Transport *t = s_owner; return t ? t->name : "-"; }
 void        sessionCountToTarget(size_t n)     { s_toTarget += n; }
 uint32_t    sessionBytesToTarget()             { return s_toTarget; }

@@ -45,12 +45,12 @@ LIB  := $(CORE)/lib/rp2350
 BTSTACK_RFCOMM := $(CORE)/pico-sdk/lib/btstack/src/classic/rfcomm.c
 
 SRC      := $(wildcard *.cpp)
-LIBS     := WiFi lwIP_CYW43 lwIP_Ethernet WebServer http-parser Hash MD5Builder EEPROM LittleFS SPI Updater PicoOTA
+LIBS     := WiFi lwIP_CYW43 lwIP_Ethernet WebServer http-parser Hash MD5Builder EEPROM SimpleMDNS LittleFS SPI Updater PicoOTA
 LIB_DIRS := $(foreach l,$(LIBS),$(firstword $(wildcard $(CORE)/libraries/$(l)/src $(CORE)/libraries/$(l))))
-CORE_SRC := $(shell find $(CORE)/cores/rp2040 $(LIB_DIRS) -not -path '*/examples/*' \
+CORE_SRC := $(shell find $(CORE)/cores/rp2040 $(LIB_DIRS) -not -path '*/examples/*' -not -name SerialUSB.cpp \
               \( -name '*.c' -o -name '*.cpp' -o -name '*.S' \) 2>/dev/null)
 
-OBJ      := $(SRC:%=$(BUILD)/%.o) $(BUILD)/rfcomm.c.o
+OBJ      := $(SRC:%=$(BUILD)/%.o) $(BUILD)/rfcomm.c.o $(BUILD)/cdc_device.c.o
 CORE_OBJ := $(patsubst $(CORE)/%,$(BUILD)/core/%.o,$(CORE_SRC))
 
 ARCH := -mcpu=cortex-m33 -mthumb -march=armv8-m.main+fp+dsp -mfloat-abi=softfp -mcmse
@@ -66,7 +66,7 @@ DEFS := -DF_CPU=150000000L -DARDUINO=10819 -DARDUINO_ARCH_RP2040 \
   -DUSBD_PID=$(USB_PID) -DUSBD_VID=0x2e8a -DUSBD_MAX_POWER_MA=500 \
   -DUSB_MANUFACTURER='"pi-ezlink"' -DUSB_PRODUCT='"pi-ezlink"' \
   @$(CORE)/lib/platform_def.txt @$(LIB)/platform_def.txt
-INC  := -iprefix$(CORE)/ @$(LIB)/platform_inc.txt @$(CORE)/lib/core_inc.txt -I$(CORE)/include \
+INC  := -I$(BUILD)/usb -iprefix$(CORE)/ @$(LIB)/platform_inc.txt @$(CORE)/lib/core_inc.txt -I$(CORE)/include \
   -I$(CORE)/cores/rp2040 -I$(CORE)/variants/$(VARIANT) -I$(BUILD) \
   $(LIB_DIRS:%=-I%)
 FLAGS    := $(ARCH) $(DEFS) $(INC) -ffunction-sections -fdata-sections -fno-exceptions \
@@ -118,6 +118,18 @@ $(BUILD)/rfcomm.c: $(BTSTACK_RFCOMM) rfcomm.patch
 $(BUILD)/rfcomm.c.o: $(BUILD)/rfcomm.c
 	@echo $(@F); $(CC) $(CFLAGS) -DNDEBUG -c $< -o $@
 
+# TinyUSB's serial driver for two ports, where the core has one. It also replaces an
+# object in the core's library.
+$(BUILD)/usb/tusb_config.h: $(CORE)/include/tusb_config.h Makefile
+	@mkdir -p $(@D)
+	sed -e 's/CFG_TUD_CDC  .*/CFG_TUD_CDC (2)/' -e 's/\(CFG_TUD_CDC_.X_BUFSIZE\).*/\1 (2048)/' $< >$@
+	@test "$$(grep -cE 'CFG_TUD_CDC \(2\)|CFG_TUD_CDC_[RT]X_BUFSIZE \(2048\)' $@)" = 3 || \
+	  { rm $@; echo "tusb_config.h changed: update the edits above"; exit 1; }
+$(BUILD)/cdc_device.c.o: $(CORE)/pico-sdk/lib/tinyusb/src/class/cdc/cdc_device.c
+	@echo $(@F); $(CC) $(CFLAGS) -c $< -o $@
+$(OBJ): $(BUILD)/usb/tusb_config.h
+$(CORE_OBJ): | $(BUILD)/usb/tusb_config.h
+
 $(BUILD)/core.a: $(CORE_OBJ)
 	@rm -f $@
 	@$(TOOL)ar rcs $@ $^
@@ -140,11 +152,13 @@ $(BUILD)/%.cpp.o: %.cpp Makefile
 	@mkdir -p $(@D)
 	@echo $(@F); $(CXX) $(CXXFLAGS) -Wall -Wextra -Wno-format -c $< -o $@
 
-# PC tests: the command matcher, and the Bluetooth code against BTstack's rfcomm.c
+# PC tests: the command matcher, the Bluetooth code against BTstack's rfcomm.c, and
+# the USB code against TinyUSB's cdc_device.c
 BTS   := $(CORE)/pico-sdk/lib/btstack
 T     := $(BUILD)/test
 TINC  := -Itest/host -I. -I$(BTS)/src -I$(BTS)/src/ble -I$(BTS)/src/classic \
   $(foreach d,bluedroid/encoder/include bluedroid/decoder/include yxml rijndael micro-ecc,-I$(BTS)/3rd-party/$(d))
+TUSB  := $(CORE)/pico-sdk/lib/tinyusb/src
 SAN   := -g -fsanitize=address,undefined
 test: $(BUILD)/rfcomm.c
 	@mkdir -p $(T)
@@ -154,6 +168,11 @@ test: $(BUILD)/rfcomm.c
 	  gcc -w $(SAN) $(TINC) -c $$f -o $(T)/$$(basename $$f).o || exit 1; done
 	g++ -std=c++17 -fpermissive -w $(SAN) $(TINC) test/spp_test.cpp \
 	  spp.cpp session.cpp atcmd.cpp $(T)/*.o -o $(T)/spp && $(T)/spp
+	mkdir -p $(T)/usb
+	for f in class/cdc/cdc_device.c common/tusb_fifo.c; do \
+	  gcc -w $(SAN) -Itest/host -I$(TUSB) -c $(TUSB)/$$f -o $(T)/usb/$$(basename $$f).o || exit 1; done
+	g++ -std=c++17 -fpermissive -w $(SAN) -Itest/host -I. -I$(TUSB) test/usb_test.cpp \
+	  usb_target.cpp session.cpp $(T)/usb/*.o -o $(T)/usb_test && $(T)/usb_test
 
 upload: $(OUT).uf2
 	$(CORE)/system/picotool/picotool load $< -f -x

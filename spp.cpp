@@ -28,7 +28,7 @@
 
 static size_t btRoom();
 static void   btSend(const uint8_t *data, size_t len);
-static const Transport BT = { "bt", btSend, btRoom };
+static const Transport BT = { "bt", btSend, btRoom, nullptr };
 
 /* ---- queue: Bluetooth interrupt -> main loop ----------------------------- */
 enum Kind : uint8_t { Q_UP, Q_START, Q_OPEN, Q_CLOSE, Q_DATA, Q_MSC, Q_RPN };
@@ -71,7 +71,7 @@ static void packetHandler(uint8_t type, uint16_t, uint8_t *p, uint16_t size) {
   switch (hci_event_packet_get_type(p)) {
     case RFCOMM_EVENT_INCOMING_CONNECTION: {
       const uint16_t cid = rfcomm_event_incoming_connection_get_rfcomm_cid(p);
-      if (sessionActive() && !sessionOwnedBy(&BT)) { rfcomm_decline_connection(cid); break; }
+      if (!sessionFreeFor(&BT)) { rfcomm_decline_connection(cid); break; }
       bd_addr_t a;
       rfcomm_event_incoming_connection_get_bd_addr(p, a);
       qPush(Q_START, a, sizeof a);

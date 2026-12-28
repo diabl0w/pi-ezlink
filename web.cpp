@@ -8,14 +8,17 @@
 #include "target.h"
 #include "session.h"
 #include "spp.h"
+#include "usb_serial.h"
 #include <WiFi.h>
 #include <WebServer.h>
+#include <SimpleMDNS.h>
 
 static WebServer server(80);
 static bool      s_apMode = false;
 static IPAddress s_ip;
 
 static void startWiFi() {
+  WiFi.setHostname(DEVICE_NAME);       // the name that routers list
   if (cfg.ssid.length() > 0) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(cfg.ssid.c_str(), cfg.pass.length() ? cfg.pass.c_str() : nullptr);
@@ -36,6 +39,12 @@ static void startWiFi() {
   s_apMode = true;
   s_ip = WiFi.softAPIP();
   LOGT("wifi", "AP '%s' ip=%s", AP_FALLBACK_SSID, s_ip.toString().c_str());
+}
+
+String webAddress() {
+  if (s_apMode) return "http://" + s_ip.toString() + " on WiFi '" AP_FALLBACK_SSID "'";
+  if (WiFi.status() != WL_CONNECTED) return "none, WiFi is down";
+  return "http://" + WiFi.localIP().toString() + " or http://" DEVICE_NAME ".local";
 }
 
 static String esc(const String &v) {
@@ -74,7 +83,7 @@ static void handleRoot() {
   s += "<br>Uptime: "; s += String(millis() / 60000); s += " min, heap ";
   s += String(sysFreeHeap());
   s += "</div><form method=POST action=/save>"
-       "<p class=m>Baud + framing follow RPN (BT) or the COM-port options (RFC2217); "
+       "<p class=m>Baud + framing follow the USB port's settings, RPN (BT) or the COM-port options (RFC2217); "
        "BT clients without RPN can send <code>AT+UART=&lt;baud&gt;,&lt;stop&gt;,&lt;parity&gt;</code>. "
        "Reset follows DTR; BT clients that can't signal it can send "
        "<code>AT+DTR=&lt;dtr&gt;,&lt;rts&gt;</code>.</p>"
@@ -137,16 +146,18 @@ void webBegin() {
   server.on("/status", handleStatus);
   server.on("/save", HTTP_POST, handleSave);
   server.begin();
+  MDNS.begin(DEVICE_NAME);             // http://pi-ezlink.local
+  MDNS.addService("http", "tcp", 80);
   LOGT("web", "ui at http://%s/ (JSON at /status)", s_ip.toString().c_str());
 }
 
 /* The CYW43 driver doesn't rejoin a lost network by itself. Joining blocks the
- * loop for seconds, so it never interrupts a Bluetooth session. */
+ * loop for seconds, so it never interrupts a Bluetooth or USB session. */
 static void wifiKeepAlive() {
   static uint32_t lostAt = 0;
   if (s_apMode || WiFi.status() == WL_CONNECTED) { lostAt = 0; return; }
   if (lostAt == 0) { lostAt = millis() | 1; return; }
-  if (millis() - lostAt < 10000 || sppActive()) return;
+  if (millis() - lostAt < 10000 || sppActive() || usbActive()) return;
   LOGT("wifi", "link lost -> rejoining '%s'", cfg.ssid.c_str());
   WiFi.begin(cfg.ssid.c_str(), cfg.pass.length() ? cfg.pass.c_str() : nullptr);
   if (WiFi.status() == WL_CONNECTED) {

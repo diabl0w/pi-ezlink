@@ -227,7 +227,7 @@ int main() {
 
   send("tail"); disconnect(); loops();
   expect("last bytes are sent before the session closes", "[tail] break=0 lines=00");
-  expectThat("session released", !sessionActive());
+  expectThat("session released", !strcmp(sessionOwnerName(), "-"));
 
   connect(false, false);
   expect("reconnect with both lines off", "defaults");
@@ -235,7 +235,7 @@ int main() {
   expect("AT+UART", "baud=921600 fmt=8E1 [x]");
   disconnect(); loops(); g_log.clear();
 
-  static const Transport TCP = { "tcp", nullptr, nullptr };
+  static const Transport TCP = { "tcp", nullptr, nullptr, nullptr };
   sessionClaim(&TCP);
   connect(true, true);
   expectThat("refused while WiFi owns the target", g_dm && sessionOwnedBy(&TCP));

@@ -5,6 +5,7 @@
 #include "spp.h"
 #include "rfc2217.h"
 #include "web.h"
+#include "usb_serial.h"
 
 void setup() {
   Serial.begin(115200);
@@ -16,7 +17,7 @@ void setup() {
   sppBegin();    // BT first: its controller needs one large contiguous heap block,
   webBegin();   // and WiFi-first can fragment the heap enough to fail BT init
   rfcBegin();
-  LOGT("sys", "startup complete: BT SPP + RFC2217 ready"); 
+  LOGT("sys", "startup complete: USB, BT SPP + RFC2217 ready"); 
 }
 
 static void heartbeat() {
@@ -28,19 +29,24 @@ static void heartbeat() {
            targetLine(Line::DTR), targetLine(Line::RTS),
            sessionBytesToTarget(), sessionBytesToClient());
   const uint32_t ms = millis();
+  static bool wasOpen = false;
+  const bool open = (bool)Serial, opened = open && !wasOpen;    // someone started reading
+  wasOpen = open;
   const bool changed = strcmp(now, last) != 0;
-  if ((changed && ms - lastPrint >= 1000) || ms - lastPrint >= 60000) {
+  if (opened || (changed && ms - lastPrint >= 1000) || ms - lastPrint >= 60000) {
     memcpy(last, now, sizeof last);
     lastPrint = ms;
-    LOGT("sys", "owner=%s baud=%u %s dtr=%s rts=%s %uB->target %uB->client heap=%u",
+    LOGT("sys", "owner=%s baud=%u %s dtr=%s rts=%s %uB->target %uB->client heap=%u web=%s",
          sessionOwnerName(), targetBaud(), targetFramingStr(),
          targetLine(Line::DTR) ? "on" : "off", targetLine(Line::RTS) ? "on" : "off",
-         sessionBytesToTarget(), sessionBytesToClient(), (unsigned)sysFreeHeap());
+         sessionBytesToTarget(), sessionBytesToClient(), (unsigned)sysFreeHeap(),
+         webAddress().c_str());
   }
 }
 
 void loop() {
   webLoop();
+  usbLoop();
   sppLoop();
   rfcLoop();
   targetLoop();

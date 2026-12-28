@@ -158,6 +158,24 @@ s.close()
 
 ---
 
+# USB
+
+The first of the board's two USB serial ports is the target, and works like any USB
+serial adapter: baud rate, framing, DTR, RTS and break all reach it. On Linux the
+ports are usually `/dev/ttyACM0` (target) and `/dev/ttyACM1` (log).
+
+```sh
+python -m serial.tools.miniterm /dev/ttyACM0 115200
+```
+
+- To try it without a target, connect GPIO 4 to GPIO 5: whatever you send comes back.
+- Only one of USB, Bluetooth and WiFi has the target at a time. USB has it while DTR
+  or RTS is on, which is how most programs keep an open port, and for a minute after
+  the last byte from the host if both are off. Closing the port frees it.
+- `AT+UART` and `AT+DTR` are for Bluetooth only. Over USB they're ordinary bytes.
+
+---
+
 # Troubleshooting
 
 The bridge keeps its Bluetooth link keys inside the firmware's own part of the
