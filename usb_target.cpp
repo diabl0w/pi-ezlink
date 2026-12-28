@@ -4,8 +4,9 @@
  * They only queue what changed, with its place between the received bytes, and
  * usbLoop() acts on it in that order.
  *
- * USB has the target whenever no Bluetooth or WiFi client does. While one does, what
- * the host sends is lost, but its port settings and lines apply once USB is back. */
+ * USB has the target whenever no Bluetooth or WiFi client does, and they can't take it
+ * while the host is sending. While one has it, what the host sends is lost, but its
+ * port settings and lines apply once USB is back. */
 #include "usb_serial.h"
 #include "config.h"
 #include "target.h"
@@ -14,11 +15,13 @@
 #include <USB.h>
 #include <tusb.h>
 
+#define BUSY_MS   750                 // the host counts as sending for this long after a byte
 #define STALL_MS  1000                // a host that hasn't read for this long isn't there
 
 static size_t usbRoom();
 static void   usbSend(const uint8_t *data, size_t len);
-static const Transport UsbHost = { "usb", usbSend, usbRoom };
+static bool   usbBusy();
+static const Transport UsbHost = { "usb", usbSend, usbRoom, usbBusy };
 
 /* ---- queue: TinyUSB -> main loop ------------------------------------------ */
 enum Kind : uint8_t { U_LINES, U_CODING, U_BREAK };
@@ -89,12 +92,13 @@ static void usbSend(const uint8_t *data, size_t len) {
 
 /* ---- host -> target ------------------------------------------------------- */
 static bool              s_dtr = false, s_rts = false;
-static uint32_t          s_rxAt = 0;                   // when bytes last arrived
+static volatile uint32_t s_rxAt = 0;                   // when bytes last went to the target
 static bool              s_codingSeen = false;
 static cdc_line_coding_t s_coding;
 
 static bool              s_asleep = true;              // the host sleeps or is unplugged
 
+static bool usbBusy() { return millis() - s_rxAt < BUSY_MS; }
 bool usbActive() {                    // esptool sends with both lines off
   return sessionOwnedBy(&UsbHost) && !s_asleep && (s_dtr || s_rts || millis() - s_rxAt < 10000);
 }
@@ -163,8 +167,8 @@ void usbLoop() {
     s_read += n;
   }
   if (n && ours) {                               // someone else's session: lost
+    targetWrite(buf, n);                         // can take long at a low baud rate
     s_rxAt = millis();
-    targetWrite(buf, n);
     sessionCountToTarget(n);
   }
   /* n == 0: nothing left to read, so the count is off (a reset cleared the bytes) */

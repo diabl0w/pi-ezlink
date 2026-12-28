@@ -172,8 +172,9 @@ python -m serial.tools.miniterm /dev/ttyACM0 115200
 - Only one of USB, Bluetooth and WiFi has the target at a time. A Bluetooth or WiFi
   client gets it as soon as it connects, and whichever of the two had it before is
   disconnected. When the client leaves, USB gets the target back.
-- That also holds in the middle of a transfer: don't connect over Bluetooth or WiFi
-  while you flash the target over USB.
+- While USB is sending, and for 750 ms after its last byte, new Bluetooth and WiFi
+  clients are refused, and the log says so. A flashing tool can be silent for longer,
+  for example while the target erases its flash, so don't connect then.
 - `AT+UART` and `AT+DTR` are for Bluetooth only. Over USB they're ordinary bytes.
 
 ---

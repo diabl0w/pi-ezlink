@@ -236,7 +236,7 @@ int main() {
   expect("AT+UART", "baud=921600 fmt=8E1 [x]");
   disconnect(); loops(); g_log.clear();
 
-  static const Transport TCP = { "tcp", nullptr, nullptr };
+  static const Transport TCP = { "tcp", nullptr, nullptr, nullptr };
   sessionClaim(&TCP); g_log.clear();
   connect(true, true);
   expectThat("a client that connects takes the target from WiFi", !g_dm && !strcmp(sessionOwnerName(), "bt"));
@@ -248,6 +248,16 @@ int main() {
   expectThat("which leaves WiFi's session alone", sessionOwnedBy(&TCP));
   connect(false, false);
   expectThat("and it can connect again", !strcmp(sessionOwnerName(), "bt"));
+  disconnect(); loops();
+
+  static bool busy = true;
+  static const Transport USB = { "usb", nullptr, nullptr, []() { return busy; } };
+  sessionClaim(&USB);
+  connect(true, true);
+  expectThat("refused while USB is sending", g_dm && sessionOwnedBy(&USB));
+  expect("and the target isn't touched", "");
+  busy = false; connect(true, true);
+  expectThat("accepted when it's done", !g_dm && !strcmp(sessionOwnerName(), "bt"));
   printf("%d checks, %d failed\n", n, bad);
   return bad != 0;
 }

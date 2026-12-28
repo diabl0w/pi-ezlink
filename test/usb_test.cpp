@@ -158,11 +158,15 @@ int main() {
   loops(2000);
   expectThat("100 kB from the target arrive intact, on the right port", g_got[0] == want && g_got[1].empty());
 
-  static const Transport BT = { "bt", nullptr, nullptr };
+  static const Transport BT = { "bt", nullptr, nullptr, nullptr };
   send("x"); loops();
   expectThat("USB has the target", owner() == "usb" && usbActive());
-  sessionClaim(&BT);
-  expectThat("Bluetooth takes it, even while the host sends", owner() == "bt" && !usbActive());
+  g_ms += 700;
+  expectThat("Bluetooth can't take it while the host sends", !sessionClaim(&BT) && owner() == "usb");
+  send("x"); loops(); g_ms += 700;
+  expectThat("each byte extends that", !sessionFreeFor(&BT));
+  g_ms += 51;
+  expectThat("after 750 ms of silence it can", sessionClaim(&BT) && owner() == "bt" && !usbActive());
   g_log.clear();
   coding(57600, 0, 0, 8); lines(true, true); send("lost"); loops();
   expect("USB can't disturb a Bluetooth session", "");

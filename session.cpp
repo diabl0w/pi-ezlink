@@ -2,17 +2,25 @@
 #include "config.h"
 #include "target.h"
 
-static const Transport *s_owner = nullptr;
+/* Only the main loop claims or releases; the radio interrupt also reads it. */
+static const Transport *volatile s_owner = nullptr;
 static uint32_t s_toTarget = 0, s_toClient = 0, s_startMs = 0;
 
-void sessionClaim(const Transport *t) {
-  if (s_owner == t) return;
+bool sessionFreeFor(const Transport *t) {
+  const Transport *o = s_owner;
+  return o == nullptr || o == t || !o->busy || !o->busy();
+}
+
+bool sessionClaim(const Transport *t) {
+  if (s_owner == t) return true;
+  if (!sessionFreeFor(t)) return false;
   if (s_owner) sessionRelease(s_owner);
   s_owner = t;
   s_toTarget = s_toClient = 0;
   s_startMs = millis();
   targetSessionDefaults();
   LOGT("ses", "%s owns the target", t->name);
+  return true;
 }
 
 void sessionRelease(const Transport *t) {
@@ -26,7 +34,7 @@ void sessionRelease(const Transport *t) {
 }
 
 bool        sessionOwnedBy(const Transport *t) { return s_owner == t; }
-const char *sessionOwnerName()                 { return s_owner ? s_owner->name : "-"; }
+const char *sessionOwnerName()                 { const Transport *t = s_owner; return t ? t->name : "-"; }
 void        sessionCountToTarget(size_t n)     { s_toTarget += n; }
 uint32_t    sessionBytesToTarget()             { return s_toTarget; }
 uint32_t    sessionBytesToClient()             { return s_toClient; }

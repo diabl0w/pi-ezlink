@@ -46,7 +46,7 @@ static WiFiServer s_server;
 static WiFiClient s_client;
 
 static void tcpSend(const uint8_t *data, size_t len);
-static const Transport TCP = { "tcp", tcpSend, nullptr };
+static const Transport TCP = { "tcp", tcpSend, nullptr, nullptr };
 
 /* Session-scoped framing mirror (RFC2217 sets fields independently). */
 static uint8_t s_bits = 8; static Parity s_parity = Parity::None; static Stop s_stop = Stop::One;
@@ -229,7 +229,10 @@ void rfcLoop() {
     s_client.stop();
   }
   WiFiClient nc = s_server.accept();
-  if (nc) {
+  if (nc && !sessionFreeFor(&TCP)) {
+    LOGT("tcp", "refused %s: %s is sending", nc.remoteIP().toString().c_str(), sessionOwnerName());
+    nc.stop();
+  } else if (nc) {
     if (s_client) {
       LOGT("tcp", "disconnecting the client: a new one connected");
       s_client.stop();
