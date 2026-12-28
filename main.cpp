@@ -29,10 +29,9 @@ static void heartbeat() {
   const bool open = (bool)Serial, opened = open && !wasOpen;
   wasOpen = open;
   if (opened || ms - lastFull >= 60000) {
-    Serial.print("\r\n");
-    LOGT("sys", "status" LOG_ROW("owner ") "%s" LOG_ROW("serial") "%u %s"
-         LOG_ROW("lines ") "DTR %s, RTS %s" LOG_ROW("bytes ") "%u to target, %u back"
-         LOG_ROW("heap  ") "%u free" LOG_ROW("web   ") "%s\r\n",
+    Serial.printf(LOG_ROW("owner ") "%s" LOG_ROW("serial") "%u %s"
+         LOG_ROW("lines ") "DTR %s, RTS %s" LOG_ROW("bytes ") "TX %u, RX %u"
+         LOG_ROW("heap  ") "%u free" LOG_ROW("web   ") "%s\r\n\r\n",
          sessionOwnerName(), targetBaud(), targetFramingStr(),
          targetLine(Line::DTR) ? "on" : "off", targetLine(Line::RTS) ? "on" : "off",
          out, in, (unsigned)sysFreeHeap(), webAddress().c_str());
@@ -40,7 +39,7 @@ static void heartbeat() {
   } else if (out + in == lastSum || ms - lastCount < 1000) {
     return;
   } else if (out + in) {                          // 0: a new session
-    LOGT("sys", "bytes: %u to target, %u back", out, in);
+    LOGT("bytes", "TX %u, RX %u", out, in);
   }
   lastSum = out + in;
   lastCount = ms;
