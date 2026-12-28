@@ -169,10 +169,11 @@ python -m serial.tools.miniterm /dev/ttyACM0 115200
 ```
 
 - To try it without a target, connect GPIO 4 to GPIO 5: whatever you send comes back.
-- Only one of USB, Bluetooth and WiFi has the target at a time. A USB port that is just
-  open doesn't block the others: a Bluetooth or WiFi client takes the target from it,
-  and USB gets it back when that client leaves. Only in the ten seconds after the USB
-  host sent something are other clients refused. The log says so when it refuses one.
+- Only one of USB, Bluetooth and WiFi has the target at a time. A Bluetooth or WiFi
+  client gets it as soon as it connects, and whichever of the two had it before is
+  disconnected. When the client leaves, USB gets the target back.
+- That also holds in the middle of a transfer: don't connect over Bluetooth or WiFi
+  while you flash the target over USB.
 - `AT+UART` and `AT+DTR` are for Bluetooth only. Over USB they're ordinary bytes.
 
 ---

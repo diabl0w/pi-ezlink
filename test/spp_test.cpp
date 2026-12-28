@@ -55,7 +55,7 @@ static std::deque<Bytes> g_sent;
 #define CID 0x41
 static int g_peerCredits = 0, g_creditsGranted = 0;
 static Bytes g_toPeer;
-static bool g_dm = false;
+static bool g_dm = false, g_disc = false;  // BTstack refused, or closed the channel
 extern "C" {
 uint8_t  l2cap_register_service(btstack_packet_handler_t h, uint16_t, uint16_t, gap_security_level_t) { g_l2cap = h; return 0; }
 uint8_t  l2cap_unregister_service(uint16_t) { return 0; }
@@ -105,6 +105,7 @@ static void pump() {                 // let BTstack send, and read what it sent
       size_t at = f[2] & 1 ? 3 : 4;
       if (f[1] == 0x1F || f[1] == 0x0F) g_dm = true;
       if (dlci != DLCI) continue;
+      if (f[1] == 0x53) g_disc = true;
       if (f[1] == 0xFF) { g_peerCredits += f[at]; g_creditsGranted += f[at]; at++; }
       if (f[1] == 0xFF || f[1] == 0xEF) g_toPeer.insert(g_toPeer.end(), f.begin() + at, f.end() - 1);
     }
@@ -144,7 +145,7 @@ static void l2capUp() {
   mux(0x83, { DLCI, 0xF0, 0, 0, 0x90, 0x06, 0, 7 });       // PN: frame 1680, 7 credits
 }
 static void connect(bool dtr, bool rts) {
-  g_log.clear(); g_toPeer.clear(); g_peerCredits = g_creditsGranted = 0; g_dm = false;
+  g_log.clear(); g_toPeer.clear(); g_peerCredits = g_creditsGranted = 0; g_dm = g_disc = false;
   l2capUp();
   frame(DLCI, 0x3F, {});
   msc(dtr, rts);
@@ -235,11 +236,18 @@ int main() {
   expect("AT+UART", "baud=921600 fmt=8E1 [x]");
   disconnect(); loops(); g_log.clear();
 
-  static const Transport TCP = { "tcp", nullptr, nullptr, nullptr };
-  sessionClaim(&TCP);
+  static const Transport TCP = { "tcp", nullptr, nullptr };
+  sessionClaim(&TCP); g_log.clear();
   connect(true, true);
-  expectThat("refused while WiFi owns the target", g_dm && sessionOwnedBy(&TCP));
-  expect("and the target isn't touched", "");
+  expectThat("a client that connects takes the target from WiFi", !g_dm && !strcmp(sessionOwnerName(), "bt"));
+  g_log.clear();
+  send("lost"); sessionClaim(&TCP); g_log.clear(); loops();
+  expect("WiFi takes it back: Bluetooth's bytes don't reach the target", "");
+  expectThat("and its client is disconnected", g_disc);
+  frame(DLCI, 0x73, {}); loops(); g_log.clear();   // the peer confirms
+  expectThat("which leaves WiFi's session alone", sessionOwnedBy(&TCP));
+  connect(false, false);
+  expectThat("and it can connect again", !strcmp(sessionOwnerName(), "bt"));
   printf("%d checks, %d failed\n", n, bad);
   return bad != 0;
 }

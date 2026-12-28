@@ -158,26 +158,23 @@ int main() {
   loops(2000);
   expectThat("100 kB from the target arrive intact, on the right port", g_got[0] == want && g_got[1].empty());
 
-  static const Transport BT = { "bt", nullptr, nullptr, nullptr };
-  send("x"); loops(); g_log.clear();
-  expectThat("Bluetooth can't take it while the host sends", !sessionClaim(&BT));
-  lines(false, false); loops();
-  expect("close", "lines=00");
-  expectThat("then it can", sessionFreeFor(&BT));
-  lines(true, true); send("x"); loops(); g_ms += 11000; loops();
-  expectThat("an open but quiet port keeps the target", owner() == "usb" && usbActive());
-  expectThat("until Bluetooth connects", sessionClaim(&BT) && owner() == "bt");
+  static const Transport BT = { "bt", nullptr, nullptr };
+  send("x"); loops();
+  expectThat("USB has the target", owner() == "usb" && usbActive());
+  sessionClaim(&BT);
+  expectThat("Bluetooth takes it, even while the host sends", owner() == "bt" && !usbActive());
   g_log.clear();
   coding(57600, 0, 0, 8); lines(true, true); send("lost"); loops();
   expect("USB can't disturb a Bluetooth session", "");
   sessionRelease(&BT); g_log.clear(); loops();
   expect("and takes over when that ends", "defaults baud=57600 8N1 lines=11");
 
+  lines(false, false); loops(); sessionClaim(&BT); sessionRelease(&BT); g_log.clear(); loops();
+  expect("also when its port is closed", "defaults baud=57600 8N1");
   lines(true, false); lines(false, false); send("flash"); loops(); g_log.clear();
-  g_ms += 5000;
-  expectThat("both lines off, but busy (esptool): still taken", !sessionFreeFor(&BT));
-  g_ms += 6000;
-  expectThat("idle ten seconds later", sessionFreeFor(&BT));
+  expectThat("both lines off, but sending (esptool): in use", usbActive());
+  g_ms += 11000;
+  expectThat("and then not", !usbActive());
 
   g_got[0].clear(); g_reading = false;
   for (int k = 0; k < 10; k++) { g_fromTarget.assign(1000, 'o'); loops(); g_ms += 500; }
@@ -186,9 +183,11 @@ int main() {
   g_fromTarget = { 'n', 'e', 'w' }; loops();
   expectThat("the next reader gets at most one old packet", g_got[0].size() <= 67 && g_got[0].back() == 'w');
 
-  g_suspended = true; loops();
-  expectThat("host asleep or unplugged: free for others", sessionFreeFor(&BT));
-  g_suspended = false; loops(); g_log.clear();
+  g_suspended = true; sessionClaim(&BT); sessionRelease(&BT); loops();
+  expectThat("host asleep or unplugged: USB doesn't take it", owner() == "-");
+  g_suspended = false; loops();
+  expectThat("until it's back", owner() == "usb");
+  g_log.clear();
   tud_mount_cb(); loops();
   expect("plugged in again: nothing is open", "lines=00");
   printf("%d checks, %d failed\n", n, bad);

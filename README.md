@@ -72,7 +72,7 @@ See [docs/USAGE.md](docs/USAGE.md) for connecting over Bluetooth, WiFi and USB.
 |---|---|
 | `config.*`  | pins, polarity flags, constants, flash settings, `LOGT()` |
 | `target.*`  | target UART + mirrored DTR/RTS; baud/framing/purge; single pin-write path |
-| `session.*` | ownership (first-wins; an idle USB host gives way), byte accounting, the target→client pump |
+| `session.*` | ownership (the newest Bluetooth or WiFi client, otherwise USB), byte accounting, the target→client pump |
 | `spp.*`     | Bluetooth SPP transport (BTstack); RPN + MSC events |
 | `rfcomm.patch` | two changes to BTstack's RFCOMM: break, and parity changes from Linux |
 | `usb_target.cpp` | USB transport: the target's port |

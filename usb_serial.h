@@ -6,4 +6,4 @@
 #define USB_LOG    1      // the log, `Serial` (usb_ports.cpp)
 
 void usbLoop();
-bool usbActive();         // a USB host is using the target
+bool usbActive();         // a program on the USB host is using the target

@@ -4,10 +4,8 @@
  * They only queue what changed, with its place between the received bytes, and
  * usbLoop() acts on it in that order.
  *
- * A host doesn't say that it opens or closes the port. So USB takes the target when
- * the host does anything, but keeps it only while the host sends bytes. A port that is
- * just open is idle: it gets the target's output, but Bluetooth and WiFi clients may
- * take the target from it. It gets the target back when they leave. */
+ * USB has the target whenever no Bluetooth or WiFi client does. While one does, what
+ * the host sends is lost, but its port settings and lines apply once USB is back. */
 #include "usb_serial.h"
 #include "config.h"
 #include "target.h"
@@ -16,13 +14,11 @@
 #include <USB.h>
 #include <tusb.h>
 
-#define BUSY_MS   10000               // the host counts as sending for this long after a byte
 #define STALL_MS  1000                // a host that hasn't read for this long isn't there
 
 static size_t usbRoom();
 static void   usbSend(const uint8_t *data, size_t len);
-static bool   usbIdle();
-static const Transport UsbHost = { "usb", usbSend, usbRoom, usbIdle };
+static const Transport UsbHost = { "usb", usbSend, usbRoom };
 
 /* ---- queue: TinyUSB -> main loop ------------------------------------------ */
 enum Kind : uint8_t { U_LINES, U_CODING, U_BREAK };
@@ -92,19 +88,15 @@ static void usbSend(const uint8_t *data, size_t len) {
 }
 
 /* ---- host -> target ------------------------------------------------------- */
-static volatile bool     s_dtr = false, s_rts = false;
-static volatile bool     s_recent = false;             // bytes arrived lately, at s_rxAt
-static volatile uint32_t s_rxAt = 0;
+static bool              s_dtr = false, s_rts = false;
+static uint32_t          s_rxAt = 0;                   // when bytes last arrived
 static bool              s_codingSeen = false;
 static cdc_line_coding_t s_coding;
 
-static volatile bool     s_asleep = true;              // the host sleeps or is unplugged
+static bool              s_asleep = true;              // the host sleeps or is unplugged
 
-static bool usbIdle() {
-  return s_asleep || !(s_recent && millis() - s_rxAt < BUSY_MS);
-}
-bool usbActive() {
-  return sessionOwnedBy(&UsbHost) && !(usbIdle() && (s_asleep || (!s_dtr && !s_rts)));
+bool usbActive() {                    // esptool sends with both lines off
+  return sessionOwnedBy(&UsbHost) && !s_asleep && (s_dtr || s_rts || millis() - s_rxAt < 10000);
 }
 
 static void codingApply() {
@@ -126,7 +118,6 @@ static void handle(const Event &e, bool ours) {
       }
       s_dtr = e.dtr;
       s_rts = e.rts;
-      if (closed) s_recent = false;
       if (!ours) break;
       targetDrain();                             // earlier bytes leave with the old lines
       if (closed) targetBreak(0);
@@ -155,14 +146,13 @@ void usbLoop() {
     waiting  = tud_cdc_n_available(USB_TARGET);
     event    = s_qTail != s_qHead;
   }
-  if (!waiting && !event && (s_asleep || (!s_dtr && !s_rts))) return;
-
-  bool ours = sessionOwnedBy(&UsbHost);
-  if (!ours && sessionClaim(&UsbHost)) {
-    ours = true;
+  if (sessionOwnedBy(nullptr) && !s_asleep) {
+    sessionClaim(&UsbHost);
     codingApply();
     targetSetLines(s_dtr, s_rts);
   }
+  if (!waiting && !event) return;
+  const bool ours = sessionOwnedBy(&UsbHost);
 
   const Event e = s_q[s_qTail % (sizeof s_q / sizeof s_q[0])];
   {
@@ -174,7 +164,6 @@ void usbLoop() {
   }
   if (n && ours) {                               // someone else's session: lost
     s_rxAt = millis();
-    s_recent = true;
     targetWrite(buf, n);
     sessionCountToTarget(n);
   }

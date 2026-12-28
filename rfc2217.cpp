@@ -3,8 +3,7 @@
  * SET_BAUDRATE / SET_DATASIZE / SET_PARITY / SET_STOPSIZE configure the target
  * UART (all echoed back per the RFC, which pyserial waits for); SET_CONTROL
  * drives DTR/RTS and break; PURGE flushes; data bytes bridge with IAC escaping both ways.
- * A second TCP client, or any client while BT owns the target, is refused
- * immediately instead of sitting in the accept backlog. */
+ * A new client replaces the one before. */
 #include "rfc2217.h"
 #include "config.h"
 #include "target.h"
@@ -47,7 +46,7 @@ static WiFiServer s_server;
 static WiFiClient s_client;
 
 static void tcpSend(const uint8_t *data, size_t len);
-static const Transport TCP = { "tcp", tcpSend, nullptr, nullptr };
+static const Transport TCP = { "tcp", tcpSend, nullptr };
 
 /* Session-scoped framing mirror (RFC2217 sets fields independently). */
 static uint8_t s_bits = 8; static Parity s_parity = Parity::None; static Stop s_stop = Stop::One;
@@ -225,30 +224,30 @@ void rfcBegin() {
 }
 
 void rfcLoop() {
+  if (s_client && !sessionOwnedBy(&TCP)) {
+    LOGT("tcp", "disconnecting the client: %s took the target", sessionOwnerName());
+    s_client.stop();
+  }
   WiFiClient nc = s_server.accept();
   if (nc) {
-    if (s_client && s_client.connected()) {
-      LOGT("tcp", "refused %s: a tcp client is already connected",
-           nc.remoteIP().toString().c_str());
-      nc.stop();
-    } else if (!sessionClaim(&TCP)) {
-      LOGT("tcp", "refused %s: %s owns the target",
-           nc.remoteIP().toString().c_str(), sessionOwnerName());
-      nc.stop();
-    } else {
-      s_client = nc;
-      s_client.setNoDelay(true);
-      tnState = T_DATA; tnSubLen = 0;
-      s_bits = 8; s_parity = Parity::None; s_stop = Stop::One;
-      /* pre-mark what we announce below so the client's confirmations are
-       * absorbed silently instead of re-answered */
-      s_optUs  = optBit(OPT_COM_PORT) | optBit(OPT_BINARY);
-      s_optHim = optBit(OPT_BINARY);
-      sendCmd(TN_WILL, OPT_COM_PORT);
-      sendCmd(TN_WILL, OPT_BINARY);
-      sendCmd(TN_DO,   OPT_BINARY);
-      LOGT("tcp", "client connected from %s", s_client.remoteIP().toString().c_str());
+    if (s_client) {
+      LOGT("tcp", "disconnecting the client: a new one connected");
+      s_client.stop();
     }
+    sessionRelease(&TCP);                          // so that the new one gets the defaults
+    sessionClaim(&TCP);
+    s_client = nc;
+    s_client.setNoDelay(true);
+    tnState = T_DATA; tnSubLen = 0;
+    s_bits = 8; s_parity = Parity::None; s_stop = Stop::One;
+    /* pre-mark what we announce below so the client's confirmations are
+     * absorbed silently instead of re-answered */
+    s_optUs  = optBit(OPT_COM_PORT) | optBit(OPT_BINARY);
+    s_optHim = optBit(OPT_BINARY);
+    sendCmd(TN_WILL, OPT_COM_PORT);
+    sendCmd(TN_WILL, OPT_BINARY);
+    sendCmd(TN_DO,   OPT_BINARY);
+    LOGT("tcp", "client connected from %s", s_client.remoteIP().toString().c_str());
   }
 
   /* A dead client can flip the WiFiClient's bool to false without
