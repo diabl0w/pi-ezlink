@@ -159,10 +159,14 @@ int main() {
   expectThat("100 kB from the target arrive intact, on the right port", g_got[0] == want && g_got[1].empty());
 
   static const Transport BT = { "bt", nullptr, nullptr, nullptr };
-  expectThat("Bluetooth can't take it while it's open", !sessionClaim(&BT));
+  send("x"); loops(); g_log.clear();
+  expectThat("Bluetooth can't take it while the host sends", !sessionClaim(&BT));
   lines(false, false); loops();
   expect("close", "lines=00");
-  expectThat("then it can", sessionFreeFor(&BT) && sessionClaim(&BT) && owner() == "bt");
+  expectThat("then it can", sessionFreeFor(&BT));
+  lines(true, true); send("x"); loops(); g_ms += 11000; loops();
+  expectThat("an open but quiet port keeps the target", owner() == "usb" && usbActive());
+  expectThat("until Bluetooth connects", sessionClaim(&BT) && owner() == "bt");
   g_log.clear();
   coding(57600, 0, 0, 8); lines(true, true); send("lost"); loops();
   expect("USB can't disturb a Bluetooth session", "");
@@ -170,10 +174,10 @@ int main() {
   expect("and takes over when that ends", "defaults baud=57600 8N1 lines=11");
 
   lines(true, false); lines(false, false); send("flash"); loops(); g_log.clear();
-  g_ms += 50000;
+  g_ms += 5000;
   expectThat("both lines off, but busy (esptool): still taken", !sessionFreeFor(&BT));
-  g_ms += 20000;
-  expectThat("idle after a minute", sessionFreeFor(&BT));
+  g_ms += 6000;
+  expectThat("idle ten seconds later", sessionFreeFor(&BT));
 
   g_got[0].clear(); g_reading = false;
   for (int k = 0; k < 10; k++) { g_fromTarget.assign(1000, 'o'); loops(); g_ms += 500; }

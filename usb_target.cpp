@@ -5,9 +5,9 @@
  * usbLoop() acts on it in that order.
  *
  * A host doesn't say that it opens or closes the port. So USB takes the target when
- * the host does anything, and keeps it while DTR or RTS is on or bytes arrive. After
- * that it's idle: it still gets the target's output, but Bluetooth and WiFi clients
- * may take the target from it. */
+ * the host does anything, but keeps it only while the host sends bytes. A port that is
+ * just open is idle: it gets the target's output, but Bluetooth and WiFi clients may
+ * take the target from it. It gets the target back when they leave. */
 #include "usb_serial.h"
 #include "config.h"
 #include "target.h"
@@ -16,8 +16,7 @@
 #include <USB.h>
 #include <tusb.h>
 
-#define IDLE_MS   60000               // esptool works with both lines off, and can be
-                                      // silent for long while it erases the flash
+#define BUSY_MS   10000               // the host counts as sending for this long after a byte
 #define STALL_MS  1000                // a host that hasn't read for this long isn't there
 
 static size_t usbRoom();
@@ -102,9 +101,11 @@ static cdc_line_coding_t s_coding;
 static volatile bool     s_asleep = true;              // the host sleeps or is unplugged
 
 static bool usbIdle() {
-  return s_asleep || (!s_dtr && !s_rts && !(s_recent && millis() - s_rxAt < IDLE_MS));
+  return s_asleep || !(s_recent && millis() - s_rxAt < BUSY_MS);
 }
-bool usbActive() { return sessionOwnedBy(&UsbHost) && !usbIdle(); }
+bool usbActive() {
+  return sessionOwnedBy(&UsbHost) && !(usbIdle() && (s_asleep || (!s_dtr && !s_rts)));
+}
 
 static void codingApply() {
   if (!s_codingSeen) return;

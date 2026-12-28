@@ -31,7 +31,7 @@ static void   btSend(const uint8_t *data, size_t len);
 static const Transport BT = { "bt", btSend, btRoom, nullptr };
 
 /* ---- queue: Bluetooth interrupt -> main loop ----------------------------- */
-enum Kind : uint8_t { Q_UP, Q_START, Q_OPEN, Q_CLOSE, Q_DATA, Q_MSC, Q_RPN };
+enum Kind : uint8_t { Q_UP, Q_START, Q_REFUSED, Q_OPEN, Q_CLOSE, Q_DATA, Q_MSC, Q_RPN };
 #define Q_HEADER 3                    // kind, length (16 bit)
 static uint8_t           s_q[16384];  // a power of two
 static volatile uint32_t s_qHead = 0, s_qTail = 0;     // free-running
@@ -71,9 +71,13 @@ static void packetHandler(uint8_t type, uint16_t, uint8_t *p, uint16_t size) {
   switch (hci_event_packet_get_type(p)) {
     case RFCOMM_EVENT_INCOMING_CONNECTION: {
       const uint16_t cid = rfcomm_event_incoming_connection_get_rfcomm_cid(p);
-      if (!sessionFreeFor(&BT)) { rfcomm_decline_connection(cid); break; }
       bd_addr_t a;
       rfcomm_event_incoming_connection_get_bd_addr(p, a);
+      if (!sessionFreeFor(&BT)) {
+        qPush(Q_REFUSED, a, sizeof a);
+        rfcomm_decline_connection(cid);
+        break;
+      }
       qPush(Q_START, a, sizeof a);
       rfcomm_accept_connection(cid);
       break;
@@ -182,6 +186,9 @@ static void handle(Kind kind, const uint8_t *d, uint16_t len) {
       break;
     case Q_START:
       LOGT("bt", "client %s connecting", bd_addr_to_str(d));
+      break;
+    case Q_REFUSED:
+      LOGT("bt", "refused client %s: %s owns the target", bd_addr_to_str(d), sessionOwnerName());
       break;
     case Q_OPEN:
       memcpy(&s_sessionCid, d, sizeof s_sessionCid);

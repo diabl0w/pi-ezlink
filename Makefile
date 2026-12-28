@@ -32,10 +32,12 @@ else
 $(error Unknown BOARD '$(BOARD)': use rp2350b-plus-w or pico2w)
 endif
 
-# The last two flash sectors hold the settings and a block that picotool adds.
+# The last four flash sectors hold the Bluetooth pairings (two), the settings, and a
+# block that picotool adds. Updates leave the first three alone.
 FLASH_SIZE   := $(shell expr $(FLASH_MB) \* 1048576)
-FLASH_LENGTH := $(shell expr $(FLASH_SIZE) - 8192)
-EEPROM_START := $(shell expr 268435456 + $(FLASH_LENGTH))
+FLASH_LENGTH := $(shell expr $(FLASH_SIZE) - 16384)
+PAIRINGS     := $(shell expr 268435456 + $(FLASH_LENGTH))
+EEPROM_START := $(shell expr $(PAIRINGS) + 8192)
 
 TOOL := $(CORE)/system/arm-none-eabi/bin/arm-none-eabi-
 CC   := $(TOOL)gcc
@@ -98,11 +100,14 @@ $(OUT).elf: $(OBJ) $(BUILD)/core.a $(BUILD)/boot2.o $(BUILD)/memmap.ld
 	  $(LIB)/libpico.a $(LIB)/liblwip-bt.a $(LIB)/libbearssl.a -lm -lc -lstdc++ -lc -Wl,--end-group
 	$(TOOL)size $@
 
+# The core puts the pairings in the middle of the program, where each update erases them.
 $(BUILD)/memmap.ld: Makefile
 	$(PY) $(CORE)/tools/simplesub.py --input $(LIB)/memmap_default.ld --out $@ \
 	  --sub __FLASH_LENGTH__ $(FLASH_LENGTH) --sub __EEPROM_START__ $(EEPROM_START) \
 	  --sub __FS_START__ $(EEPROM_START) --sub __FS_END__ $(EEPROM_START) \
 	  --sub __RAM_LENGTH__ 512k --sub __PSRAM_LENGTH__ 0x000000
+	sed -i.orig 's/^    \.rodata : {/    .pairings $(PAIRINGS) (NOLOAD) : { KEEP(*(.rodata*__bluetooth_tlv)) }\n&/' $@
+	@grep -q '^    \.pairings' $@ || { rm $@; echo "memmap_default.ld changed: update the edit above"; exit 1; }
 
 $(BUILD)/boot2.o:
 	@mkdir -p $(@D)

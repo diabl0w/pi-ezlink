@@ -169,19 +169,20 @@ python -m serial.tools.miniterm /dev/ttyACM0 115200
 ```
 
 - To try it without a target, connect GPIO 4 to GPIO 5: whatever you send comes back.
-- Only one of USB, Bluetooth and WiFi has the target at a time. USB has it while DTR
-  or RTS is on, which is how most programs keep an open port, and for a minute after
-  the last byte from the host if both are off. Closing the port frees it.
+- Only one of USB, Bluetooth and WiFi has the target at a time. A USB port that is just
+  open doesn't block the others: a Bluetooth or WiFi client takes the target from it,
+  and USB gets it back when that client leaves. Only in the ten seconds after the USB
+  host sent something are other clients refused. The log says so when it refuses one.
 - `AT+UART` and `AT+DTR` are for Bluetooth only. Over USB they're ordinary bytes.
 
 ---
 
 # Troubleshooting
 
-The bridge keeps its Bluetooth link keys inside the firmware's own part of the
-flash, so *flashing it again forgets your pairing* (the settings stay), while your
-host still presents the old key.
-Authentication fails below RFCOMM, so the firmware never sees a connection.
+The bridge keeps its Bluetooth pairings and settings when you flash an update. If it
+does lose them (the whole flash was erased, or the old firmware was from before
+pairings were kept), your host still presents the old key.
+Authentication then fails below RFCOMM, so the firmware never sees a connection.
 Fix on the host:
 
 ```sh
