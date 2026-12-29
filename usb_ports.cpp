@@ -15,8 +15,8 @@
 #define LOG_WAIT_MS    20             // for a host that reads slowly; then lines are lost
 
 static struct PortDesc { const char *name; uint8_t str, epCmd, epOut, epIn; } s_ports[] = {
-  { DEVICE_NAME " target", 0, 0, 0, 0 },
-  { DEVICE_NAME " log",    0, 0, 0, 0 },
+  { DEVICE_NAME " log",    0, 0, 0, 0 },     // USB_LOG
+  { DEVICE_NAME " target", 0, 0, 0, 0 },     // USB_TARGET
 };
 
 static void describe(int itf, uint8_t *dst, int len, void *param) {

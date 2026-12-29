@@ -50,8 +50,8 @@ make test           # Bluetooth, USB and command tests, on the PC (needs gcc and
 Hold BOOT (BOOTSEL on the Pico 2 W) while plugging in USB, then copy the `.uf2` to
 the drive that appears or run `make upload` with the same `BOARD=`.
 
-The board shows up as two USB serial ports. The first is the target, the second is
-the log. Opening and closing the log's port at 1200 baud also starts BOOT mode.
+The board shows up as two USB serial ports. The first is the log, the second is the
+target. Opening and closing the log's port at 1200 baud also starts BOOT mode.
 
 ## First start
 

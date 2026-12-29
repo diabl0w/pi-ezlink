@@ -160,12 +160,12 @@ s.close()
 
 # USB
 
-The first of the board's two USB serial ports is the target, and works like any USB
+The second of the board's two USB serial ports is the target, and works like any USB
 serial adapter: baud rate, framing, DTR, RTS and break all reach it. On Linux the
-ports are usually `/dev/ttyACM0` (target) and `/dev/ttyACM1` (log).
+ports are usually `/dev/ttyACM0` (log) and `/dev/ttyACM1` (target).
 
 ```sh
-python -m serial.tools.miniterm /dev/ttyACM0 115200
+python -m serial.tools.miniterm /dev/ttyACM1 115200
 ```
 
 - To try it without a target, connect GPIO 4 to GPIO 5: whatever you send comes back.

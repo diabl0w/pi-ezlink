@@ -83,7 +83,7 @@ static void hostReads() {
 
 /* ---- the host ---------------------------------------------------------------- */
 static void loops(int n = 20) { while (n--) { hostReads(); usbLoop(); sessionPump(); } hostReads(); }
-static bool send(const std::string &s, int port = 0) {
+static bool send(const std::string &s, int port = USB_TARGET) {
   if (!ep(1 + port).armed) return false;
   memcpy(ep(1 + port).buf, s.data(), s.size());
   done(1 + port, s.size());
@@ -96,12 +96,12 @@ static void control(uint8_t request, uint16_t value, int port, const void *data 
   cdcd_control_xfer_cb(0, CONTROL_STAGE_SETUP, &r);
   cdcd_control_xfer_cb(0, CONTROL_STAGE_ACK, &r);
 }
-static void lines(bool dtr, bool rts, int port = 0) { control(0x22, dtr | rts << 1, port); }
-static void coding(uint32_t baud, uint8_t stop, uint8_t parity, uint8_t bits, int port = 0) {
+static void lines(bool dtr, bool rts, int port = USB_TARGET) { control(0x22, dtr | rts << 1, port); }
+static void coding(uint32_t baud, uint8_t stop, uint8_t parity, uint8_t bits, int port = USB_TARGET) {
   const cdc_line_coding_t c = { baud, stop, parity, bits };
   control(0x20, 0, port, &c);
 }
-static void brk(uint16_t ms) { control(0x23, ms, 0); }
+static void brk(uint16_t ms) { control(0x23, ms, USB_TARGET); }
 
 static int bad = 0, n = 0;
 static void expect(const char *what, const std::string &want) {
@@ -142,7 +142,7 @@ int main() {
   g_break = false;
 
   const int calls = Serial.calls;
-  coding(9600, 0, 0, 8, 1); lines(true, true, 1); send("typed into the log", 1); loops();
+  coding(9600, 0, 0, 8, USB_LOG); lines(true, true, USB_LOG); send("typed into the log", USB_LOG); loops();
   expect("the log's port doesn't touch the target", "");
   expectThat("and its settings go to the log", Serial.calls == calls + 2);
 
@@ -152,11 +152,11 @@ int main() {
   loops();
   expectThat("640 kB from the host: nothing lost, and it was held back", g_toTarget == sent && held > 50);
   g_quiet = false;
-  g_got[0].clear();
+  g_got[USB_TARGET].clear();
   for (int i = 0; i < 100000; i++) g_fromTarget.push_back((uint8_t)(i * 7));
   const Bytes want = g_fromTarget;
   loops(2000);
-  expectThat("100 kB from the target arrive intact, on the right port", g_got[0] == want && g_got[1].empty());
+  expectThat("100 kB from the target arrive intact, on the right port", g_got[USB_TARGET] == want && g_got[USB_LOG].empty());
 
   static const Transport BT = { "bt", nullptr, nullptr, nullptr };
   send("x"); loops();
@@ -180,12 +180,12 @@ int main() {
   g_ms += 11000;
   expectThat("and then not", !usbActive());
 
-  g_got[0].clear(); g_reading = false;
+  g_got[USB_TARGET].clear(); g_reading = false;
   for (int k = 0; k < 10; k++) { g_fromTarget.assign(1000, 'o'); loops(); g_ms += 500; }
   expectThat("nobody reads: the target's output is dropped", g_fromTarget.empty());
   lines(true, true); loops(); g_reading = true; loops();
   g_fromTarget = { 'n', 'e', 'w' }; loops();
-  expectThat("the next reader gets at most one old packet", g_got[0].size() <= 67 && g_got[0].back() == 'w');
+  expectThat("the next reader gets at most one old packet", g_got[USB_TARGET].size() <= 67 && g_got[USB_TARGET].back() == 'w');
 
   g_suspended = true; sessionClaim(&BT); sessionRelease(&BT); loops();
   expectThat("host asleep or unplugged: USB doesn't take it", owner() == "-");
